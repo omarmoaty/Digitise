@@ -1,0 +1,14 @@
+
+kagglehub
+pandas
+numpy
+sentence-transformers
+faiss-cpu 
+tqdm
+fastapi
+openai
+os
+sys
+dotenv
+re
+pickle
