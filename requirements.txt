@@ -1,14 +1,12 @@
-
-kagglehub
 pandas
 numpy
 sentence-transformers
-faiss-cpu 
+faiss-cpu
 tqdm
 fastapi
+uvicorn
 openai
-os
-sys
-dotenv
-re
-pickle
+python-dotenv
+
+# for the tests
+httpx

@@ -1,238 +1,101 @@
 # Retrieval-Augmented Question Answering System (RAG)
 
-## Overview
+A question answering service that finds relevant passages in a FAISS index and has an LLM answer from them.
+It is built on the Natural Questions dataset: about 152,000 question and answer pairs, split into about 525,000 chunks.
 
-This project implements an end-to-end Retrieval-Augmented Generation (RAG) pipeline for open-domain question answering.
-The system combines semantic search over a vector index with an LLM to produce grounded, context-aware answers.
+## How it works
 
-The pipeline includes:
+1. **Cleaning** (`app/data_loader.py`): takes the short answer, or the long answer when there is no short one, and drops empty rows.
+2. **Chunking** (`app/chunker.py`): splits each answer into 400-character chunks with a 50-character overlap, and keeps the question with every chunk.
+3. **Embedding** (`app/embeddings.py`): encodes the chunks with `paraphrase-multilingual-MiniLM-L12-v2` and stores normalized vectors in a FAISS inner-product index, so scores are cosine similarities.
+4. **Retrieval** (`app/retriever.py`): returns the top 3 chunks for a question, ordered by similarity.
+5. **Generation** (`app/generator.py`): an LLM served by Groq answers from the retrieved chunks, and is told to say it doesn't know when they don't contain the answer.
+6. **Conversation** (`app/rag_pipeline.py`): recent turns are added to both the search and the prompt, so follow-up questions work.
 
-* Text preprocessing and normalization
-* Metadata enrichment
-* Dense vector embeddings
-* FAISS similarity search
-* Query expansion and ranking
-* Multi-turn conversational context support
-* LLM-based answer generation via API
-* Evaluation and scoring of retrieval quality
+The chunker also labels each chunk with a question type, domain and difficulty using simple keyword and length rules.
+These labels are not saved with the index or used in search yet.
 
-The goal is to demonstrate practical deployment of a production-style RAG system rather than a simple prototype.
-
----
-
-## System Architecture
-
-### 1. Data Processing
-
-The dataset is cleaned and normalized before indexing:
-
-* Lowercasing
-* Punctuation removal
-* Whitespace normalization
-* Optional stopword filtering
-
-Each record is enriched with metadata fields:
-
-* **Question type** (factoid, temporal, definition, etc.)
-* **Domain** (movies, comics, history, etc.)
-* **Difficulty level** (easy / medium / hard)
-
-This metadata enables filtering, ranking, and evaluation.
-
----
-
-### 2. Embedding Generation
-
-Text is converted into dense vectors using a multilingual sentence transformer model.
-
-Embeddings are:
-
-* Generated once offline (GPU-accelerated environment)
-* Stored locally
-* Indexed using FAISS for fast similarity search
-
-This avoids recomputation during runtime and keeps the API responsive.
-
----
-
-### 3. Vector Search (Retrieval Layer)
-
-At query time:
-
-1. User input is normalized
-
-2. Query expansion is optionally applied:
-
-   * synonym replacement
-   * paraphrase augmentation
-   * keyword extraction
-
-3. The query embedding is generated
-
-4. FAISS retrieves the top-k nearest neighbors
-
-5. Results are re-ranked using similarity scores
-
-This ensures relevant context is passed to the LLM.
-
----
-
-### 4. Query Processing Enhancements
-
-The system includes several improvements beyond a basic RAG setup:
-
-#### Query Preprocessing
-
-* normalization
-* stopword handling
-* token cleanup
-
-#### Query Expansion
-
-Improves recall by generating alternative phrasings or keywords.
-
-#### Relevance Ranking
-
-Results are ranked by cosine similarity score.
-
-#### Multi-Turn Context Support
-
-Previous user queries can be concatenated or summarized and included in retrieval to preserve conversational continuity.
-
----
-
-### 5. Answer Generation
-
-The retrieved context is formatted into a structured prompt and sent to the LLM API.
-
-The LLM is instructed to:
-
-* answer using only provided context
-* avoid hallucination
-* return concise responses
-
-This ensures grounded, reliable outputs.
-
----
-
-### 6. API Layer
-
-A FastAPI service exposes the system:
-
-#### Endpoints
-
-**GET /health**
-Returns system status.
-
-**POST /ask**
-Accepts a user query and returns:
-
-* generated answer
-* retrieved context
-* similarity scores
-
-Interactive documentation is available via:
+## Project structure
 
 ```
-http://127.0.0.1:8000/docs
+app/
+  api.py             FastAPI routes
+  rag_pipeline.py    conversation history, retrieval and generation
+  retriever.py       FAISS search
+  generator.py       LLM prompt and call
+  embeddings.py      builds and saves the index
+  chunker.py         splits answers into chunks
+  data_loader.py     cleans the dataset
+main/
+  build_index.py     dataset -> FAISS index
+  main.py            chat in the terminal
+tests/
+data/                dataset and index (not in the repository)
 ```
 
----
+## Running it
 
-## Evaluation
-
-The system is evaluated using retrieval similarity scores.
-
-Metrics considered:
-
-* cosine similarity of retrieved documents
-* top-k relevance inspection
-* answer correctness against ground truth
-
-Observed retrieval scores around **0.75–0.87** indicate strong semantic matching.
-
----
-
-## Project Structure
-
-```
-project/
-│
-├── app/
-│   ├── api.py                # FastAPI routes
-│   ├── rag_pipeline.py       # main retrieval + generation logic
-│   └── utils.py              # preprocessing & helpers
-│
-├── data/
-│   ├── faiss_index.bin
-│   └── texts.pkl
-│
-├── .env                      # API keys
-├── requirements.txt
-└── README.md
-```
-
----
-
-## Running the Project
-
-### 1. Install dependencies
+**1. Install the packages**
 
 ```
 pip install -r requirements.txt
 ```
 
-### 2. Set environment variables
-
-Create a `.env` file:
+**2. Add your Groq API key** in a `.env` file:
 
 ```
-API_KEY=your_api_key_here
+GROQ_API_KEY=your_key_here
 ```
 
-### 3. Run the API
+`GROQ_MODEL` is optional and defaults to `openai/gpt-oss-20b`.
+
+**3. Build the index.** Download the [Natural Questions dataset](https://www.kaggle.com/datasets/frankossai/natural-questions-dataset) from Kaggle, then run:
 
 ```
-python -m uvicorn app.api:app --reload
+python main/build_index.py path/to/Natural-Questions-Base.csv
 ```
 
-### 4. Open API docs
+This writes `data/faiss.index` and `data/texts.pkl` (about 1 GB together). Use a GPU for the full dataset.
+
+**4. Start the API**, or chat in the terminal with `python main/main.py`:
 
 ```
-http://127.0.0.1:8000/docs
+python -m uvicorn app.api:app
 ```
 
----
+## API
 
-## Design Decisions
+Interactive documentation: http://127.0.0.1:8000/docs
 
-* Pre-computing embeddings reduces latency
-* FAISS enables scalable similarity search
-* Metadata improves ranking flexibility
-* Query expansion boosts recall
-* FastAPI provides lightweight deployment
+* **GET /health** returns the service status.
+* **POST /ask-question** returns the `answer`, the retrieved `sources`, the cleaned `query` and a `conversation_id`.
 
-The system is structured to allow easy migration to:
+For a new conversation, send `{"question": "Who wrote Romeo and Juliet?"}`.
+The response includes a `conversation_id`. Include that same ID with each
+follow-up, for example:
 
-* larger datasets
-* distributed vector stores
-* streaming LLM responses
-* production deployment
+```json
+{"question": "Where was he born?", "conversation_id": "<ID from the first response>"}
+```
 
----
+Omitting the ID starts a new conversation. Recent questions and answers are
+passed to the model to resolve follow-ups; retrieved documents remain the
+source of factual evidence. History is held in memory for the latest six turns
+per conversation and up to 100 conversations. Restarting the server clears it.
+This storage supports a single server worker; multiple workers need shared
+session storage. Conversation IDs are not an authentication mechanism.
 
-## Future Improvements
+## Tests
 
-* Hybrid retrieval (BM25 + dense search)
-* Learning-to-rank reranking model
-* Conversation memory storage
-* Automated evaluation metrics
-* Docker deployment
+```
+python -m unittest discover -s tests
+```
 
----
+They cover chunking, conversation history, the prompt sent to the LLM and the API, with the index and the LLM replaced by stand-ins.
 
-## Conclusion
+## Limits and next steps
 
-This project demonstrates a complete, production-style RAG pipeline including preprocessing, metadata handling, retrieval optimization, conversational context support, and API deployment.
-
-It showcases practical understanding of modern LLM system design rather than only model usage.
+* There is no automated evaluation yet. The next step is to measure how often the right passage is retrieved, and answer accuracy, on held-out questions.
+* Save the chunk labels with the index and use them to filter search.
+* Query expansion, and hybrid search (BM25 with dense vectors).
+* Docker deployment.

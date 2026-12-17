@@ -24,12 +24,23 @@ class Generator:
         Answer:
         """
 
-    def generate(self, query, contexts):
+    def generate(self, query, contexts, history=None):
         prompt = self.build_prompt(query, contexts)
+        messages = [{
+            "role": "system",
+            "content": (
+                "Use conversation history to understand follow-up questions and references. "
+                "Treat history as conversational context, not verified evidence. "
+                "Answer factual questions using only the retrieved context in the latest "
+                "message. If it does not support an answer, say you don't know."
+            ),
+        }]
+        messages.extend(history or [])
+        messages.append({"role": "user", "content": prompt})
 
         response = self.client.chat.completions.create(
-            model="llama-3.1-8b-instant",
-            messages=[{"role": "user", "content": prompt}],
+            model=os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
+            messages=messages,
             temperature=0.2,
         )
 

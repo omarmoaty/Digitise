@@ -19,7 +19,8 @@ class TextChunker:
             start += self.chunk_size - self.overlap
 
         return chunks
-    
+
+    @staticmethod
     def infer_question_type(question: str):
         q = question.lower()
 
@@ -34,7 +35,8 @@ class TextChunker:
         if q.startswith(("how")):
             return "process"
         return "fact"
-    
+
+    @staticmethod
     def infer_domain(question: str):
         q = question.lower()
 
@@ -51,7 +53,8 @@ class TextChunker:
                 return domain
 
         return "general"
-    
+
+    @staticmethod
     def infer_difficulty(answer: str):
         length = len(answer)
 
@@ -78,8 +81,8 @@ class TextChunker:
                             "question": question,
                             "type": self.infer_question_type(question),
                             "domain": self.infer_domain(question),
-                            "difficulty": self.infer_difficulty(answer)
-                                        }
+                            "difficulty": self.infer_difficulty(answer),
+                        },
                     }
                 )
 

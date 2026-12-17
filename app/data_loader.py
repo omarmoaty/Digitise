@@ -1,16 +1,6 @@
-import kagglehub
-import pandas as pd
 from pathlib import Path
 
-# Download the dataset
-#path = kagglehub.dataset_download("frankossai/natural-questions-dataset")
-#print("Path to dataset files:", path)
-
-base = r"data\frankossai\natural-questions-dataset\versions\1\Natural-Questions-Base.csv"
-filtered = r"data\frankossai\natural-questions-dataset\versions\1\Natural-Questions-Filtered.csv"
-
 import pandas as pd
-from pathlib import Path
 
 
 class QADataProcessor:
